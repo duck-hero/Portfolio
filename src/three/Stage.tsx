@@ -19,7 +19,7 @@ function Director() {
   const duckFile = useGLTF('/models/duck.glb')
   const { camera, scene, size, gl } = useThree()
   const rig = useMemo(() => new DuckRig(duckFile.scene), [duckFile])
-  const cape = useMemo(() => new Cape(rig.chest, rig.hips), [rig])
+  const cape = useMemo(() => new Cape(rig.chest, rig.hips, rig.head), [rig])
   const props = useMemo(() => [reel(), parcel(), printer()].map((p) => { const g = new Group(); g.add(p); g.visible = false; return { g, p } }), [])
   const selfie = useMemo(() => ({ cam: new PerspectiveCamera(34, 0.5, 0.1, 20), to: props[0].p.userData.live as WebGLRenderTarget, odd: false }), [props])
   const blocks = useMemo(() => new Blocks(skills.flatMap((s) => s.items)), [])
@@ -66,6 +66,7 @@ function Director() {
     // --- where the duck is -------------------------------------------------
     rig.scale = mix(a.s, b.s, t)
     let px = mix(a.x, b.x, t) * half, py = mix(a.y, b.y, t), yaw = mix(a.yaw, b.yaw, t), pose = lead.pose, ground = mix(a.ground, b.ground, t)
+    const facing = yaw // the head looks from here, so it turns with the body when a trick spins it
     const travel = Math.sin(rawT * Math.PI) * (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > 0.3 && !b.linear ? 1 : 0)
     if (a.ground && b.ground && travel && !b.linear) { py += travel * 0.55; if (rawT > 0.2 && rawT < 0.8) pose = 'soar'; ground *= 1 - travel * 0.5 }
     let fall = 1
@@ -92,7 +93,7 @@ function Director() {
     rig.root.position.set(px, py, 0); rig.root.rotation.y = yaw
     rig.pose = pose
     const fr = page.pointer, toX = clamp(fr.x - px / half, -1, 1)
-    rig.look.x = fr.active ? toX - yaw * 0.9 : -yaw * 0.55; rig.look.y = fr.active ? fr.y + 0.15 : 0
+    rig.look.x = fr.active ? toX - facing * 0.9 : -facing * 0.55; rig.look.y = fr.active ? fr.y + 0.15 : 0
     if (dive > 0.02 && dive < 0.9) { rig.look.x *= 1 - ease(dive, 0, 0.2); rig.look.y *= 1 - ease(dive, 0, 0.2) }
     rig.update(dt, reduced)
 
