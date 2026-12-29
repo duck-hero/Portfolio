@@ -1,0 +1,62 @@
+import { Body, Box, Material, Plane, Sphere, Vec3, World } from 'cannon-es'
+import { CanvasTexture, Group, Mesh, MeshPhysicalMaterial, SRGBColorSpace } from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+
+const SET: [string, string][] = [['#fff3dc', '#c8102e'], ['#c8102e', '#fff3dc'], ['#07808a', '#fff3dc'], ['#ffc21a', '#1b1206'], ['#1b1206', '#ffc21a']]
+
+/** The skill names as heavy toy blocks. They fall in, pile up around the duck, and can be shoved with the cursor. */
+export class Blocks {
+  group = new Group()
+  started = false
+  private world = new World({ gravity: new Vec3(0, -15, 0), allowSleep: true })
+  private items: { mesh: Mesh; body: Body }[] = []
+  private duck = new Body({ mass: 0, type: Body.KINEMATIC })
+  private hand = new Body({ mass: 0, type: Body.KINEMATIC, shape: new Sphere(0.34) })
+  private walls: Body[] = []
+  private half = 0
+  constructor(private names: string[]) {
+    const m = new Material({ friction: 0.35, restitution: 0.22 }); this.world.defaultContactMaterial.friction = 0.35; this.world.defaultContactMaterial.restitution = 0.22
+    const plane = (x: number, y: number, z: number, rx: number, ry: number) => { const b = new Body({ mass: 0, shape: new Plane(), material: m }); b.position.set(x, y, z); b.quaternion.setFromEuler(rx, ry, 0); this.world.addBody(b); return b }
+    plane(0, 0, 0, -Math.PI / 2, 0); plane(0, 0, -1.25, 0, 0); plane(0, 0, 1.55, Math.PI, 0)
+    this.walls = [plane(-4, 0, 0, 0, Math.PI / 2), plane(4, 0, 0, 0, -Math.PI / 2)]
+    this.duck.addShape(new Box(new Vec3(0.44, 0.72, 0.36)), new Vec3(0, 0.72, 0)); this.duck.addShape(new Sphere(0.58), new Vec3(0, 1.86, 0))
+    this.hand.position.set(0, -20, 0); this.world.addBody(this.duck); this.world.addBody(this.hand)
+  }
+  layout(half: number, scale: number) {
+    if (Math.abs(half - this.half) < 0.02) return
+    this.half = half; this.walls[0].position.x = -half; this.walls[1].position.x = half
+    this.items.forEach(({ mesh, body }) => { this.group.remove(mesh); mesh.geometry.dispose(); this.world.removeBody(body) }); this.items = []
+    this.names.forEach((name, i) => {
+      const [bg, fg] = SET[i % SET.length], c = document.createElement('canvas'), x = c.getContext('2d')!, font = '800 104px "Heavy Signs", "Phudu Variable", sans-serif'
+      x.font = font; const tw = x.measureText(name).width, h = 0.46 * scale, w = ((tw + 84) / 160) * h, d = 0.44 * scale
+      c.width = tw + 84; c.height = 160; x.fillStyle = bg; x.fillRect(0, 0, c.width, 160); x.font = font; x.fillStyle = fg; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(name, c.width / 2, 86)
+      const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8
+      const plain = new MeshPhysicalMaterial({ color: bg, roughness: 0.38, clearcoat: 0.4, clearcoatRoughness: 0.35 }), face = new MeshPhysicalMaterial({ map, roughness: 0.38, clearcoat: 0.4, clearcoatRoughness: 0.35 })
+      const mesh = new Mesh(new RoundedBoxGeometry(w, h, d, 4, 0.075 * scale), [plain, plain, face, face, face, face]); mesh.castShadow = mesh.receiveShadow = true
+      const body = new Body({ mass: w * 2, shape: new Box(new Vec3(w / 2, h / 2, d / 2)), angularDamping: 0.25, linearDamping: 0.02, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6 })
+      this.items.push({ mesh, body }); this.group.add(mesh); this.world.addBody(body)
+    })
+    this.park()
+  }
+  private park() {
+    this.items.forEach(({ body }, i) => {
+      const lane = (i * 0.618) % 1; body.position.set((lane - 0.5) * this.half * 1.5, 4.6 + i * 0.55, -0.35 + ((i * 0.37) % 1) * 1.1)
+      body.quaternion.setFromEuler((i % 3) * 0.3 - 0.3, ((i * 0.71) % 1) * 0.8 - 0.4, ((i * 0.43) % 1) * 1.2 - 0.6); body.velocity.setZero(); body.angularVelocity.set(0, 0, (i % 2 ? 1 : -1) * 1.5); body.wakeUp()
+    })
+  }
+  restart() { this.started = false; this.park() }
+  update(dt: number, duck: { x: number; y: number; s: number }, hand: { x: number; y: number } | null) {
+    if (!this.started) return
+    const move = (b: Body, x: number, y: number, z: number) => {
+      const vx = (x - b.position.x) / dt, vy = (y - b.position.y) / dt, far = Math.abs(vx) + Math.abs(vy) > 40
+      b.velocity.set(far ? 0 : vx, far ? 0 : vy, 0); if (far) b.position.set(x, y, z); return Math.abs(vx) + Math.abs(vy) > 0.4
+    }
+    const a = move(this.duck, duck.x, duck.y, 0), b = move(this.hand, hand ? hand.x : 0, hand ? Math.max(hand.y, 0.2) : -20, 0.5)
+    if (a || b) this.items.forEach((i) => i.body.wakeUp())
+    this.world.step(1 / 60, dt, 4)
+    for (const { mesh, body } of this.items) {
+      if (body.position.y < -3 || Math.abs(body.position.x) > this.half + 2) { body.position.set(0, 5, 0.6); body.velocity.setZero() }
+      mesh.position.copy(body.position as never); mesh.quaternion.copy(body.quaternion as never)
+    }
+  }
+}
