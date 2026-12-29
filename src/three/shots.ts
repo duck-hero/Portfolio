@@ -1,3 +1,4 @@
+import { lite } from '../lib/device'
 import { page } from '../lib/page'
 import type { PoseName } from './poses'
 
@@ -66,6 +67,21 @@ export function buildKeys(): Key[] {
   // guard against very short sections producing out-of-order keys
   for (let i = 1; i < keys.length; i++) keys[i].at = Math.max(keys[i].at, keys[i - 1].at + 1)
   return keys
+}
+
+/** A stretch of the page that the canvas is fastened to: from `from` to `to` it lies with its top at `at` and scrolls along like a picture. */
+export type Dock = { from: number; to: number; at: number; late?: PoseName }
+
+/** Phones scroll the page by themselves, a step ahead of anything a script draws, so a duck that is redrawn to follow the text trembles against it.
+    Wherever it stands still on the page (About, and the blocks in Skills) the whole canvas travels with the page instead. */
+export function buildDocks(): Dock[] {
+  if (!lite || !isPortrait()) return []
+  const { vh: V, box: b } = page, end = (id: keyof typeof b) => b[id].top + b[id].h, about = Math.ceil(b.about.top - V * 0.05), skills = Math.round(end('skills') - V)
+  return [
+    { at: about, from: about, to: b.about.top + V * 0.72, late: 'flex' },
+    // changes over while the duck has flown off and the pile is still below the screen, and back once the pile has left at the top
+    { at: skills, from: Math.max(end('work') - V * 0.5, skills - V * 1.15), to: Math.max(skills + V, end('writing') - V * 1.08) },
+  ]
 }
 
 export function sample(keys: Key[], y: number) {

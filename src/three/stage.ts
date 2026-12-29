@@ -12,7 +12,7 @@ import { Cape } from './Cape'
 import { DuckRig } from './DuckRig'
 import type { PoseName } from './poses'
 import { parcel, printer, reel } from './props'
-import { buildKeys, DIST, FLOOR, FOV, isPortrait, sample, VIEW_H } from './shots'
+import { buildDocks, buildKeys, DIST, FLOOR, FOV, isPortrait, sample, VIEW_H, type Dock } from './shots'
 
 const EYE = new Vector3(0, 0.75, DIST), AIM = new Vector3(0, 0, 0)
 const TRICKS: PoseName[] = ['flex', 'wave', 'soar']
@@ -57,7 +57,7 @@ export async function start(host: HTMLElement) {
   let blocks: Blocks | null = null, built = false
   scene.add(rig.root, cape.mesh, ...props.map((p) => p.g))
   // On a phone a picture of the duck is already standing there, so the real one takes its place and then hops.
-  const poster = lite && isPortrait(), s = { keys: [] as ReturnType<typeof buildKeys>, version: -1, seg: -1, clock: 0, landed: reduced || poster, squashV: 0, trick: '' as PoseName | '', trickT: 0, trickN: 0, spin: 0, fonts: false, roll: 0, film: 0, lens: false, drawn: true }
+  const poster = lite && isPortrait(), s = { keys: [] as ReturnType<typeof buildKeys>, docks: [] as Dock[], dock: undefined as Dock | undefined, version: -1, seg: -1, clock: 0, landed: reduced || poster, squashV: 0, trick: '' as PoseName | '', trickT: 0, trickN: 0, spin: 0, fonts: false, roll: 0, film: 0, calm: 0, lens: false, drawn: true }
   const tmp = { v: new Vector3(), w: new Vector3(), c: new Color(), c2: new Color(), ray: new Raycaster(), p2: new Vector2(), plane: new Plane(new Vector3(0, 0, 1), -0.5), wind: new Vector3(), up: new Vector3(0, 1, 0), lens: new Vector3(), aim: new Vector3() }
   const landed = () => { if (!html.classList.contains('duck-landed')) html.classList.add('duck-landed') }
   if (!s.landed) rig.snap('soar')
@@ -65,7 +65,7 @@ export async function start(host: HTMLElement) {
   // --- pointer ----------------------------------------------------------------
   const hit = (e: PointerEvent | MouseEvent) => {
     if ((e.target as Element).closest?.('a,button')) return false
-    tmp.p2.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / size.h) * 2 + 1); tmp.ray.setFromCamera(tmp.p2, camera)
+    tmp.p2.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY - (s.dock ? s.dock.at - scrollY : 0)) / size.h) * 2 + 1); tmp.ray.setFromCamera(tmp.p2, camera)
     const at = rig.root.position, k = rig.scale; tmp.v.set(at.x, at.y + 1.45 * k, at.z); return tmp.ray.ray.distanceToPoint(tmp.v) < 0.85 * k
   }
   listen<PointerEvent>(window, 'pointermove', (e) => {
@@ -99,7 +99,7 @@ export async function start(host: HTMLElement) {
   }
   const makeBlocks = () => {
     if (!blocks) return
-    built = false; const half = (VIEW_H / 2) * (size.w / size.h), make = blocks.build(half * 0.97, isPortrait() ? 0.56 : 1), b = blocks
+    built = false; const half = (VIEW_H / 2) * (size.w / size.h), make = blocks.build(half * 0.97, isPortrait() ? 0.56 : 1, isPortrait() ? 0.77 : 1), b = blocks
     const next = () => { const r = make.next(); if (!r.done) { renderer.initTexture(r.value); jobs.unshift(next); return } jobs.unshift(() => { rehearse(b.group); b.ready = true; built = true }) }
     jobs.unshift(next)
   }
@@ -133,15 +133,17 @@ export async function start(host: HTMLElement) {
     if (!page.ready) return
     const dt = Math.min(raw, 0.05), cam = camera; govern(raw)
     if (jobs.length && s.landed && s.clock > (poster ? 0.2 : 1.6) && !s.trick) jobs.shift()!()
-    if (s.version !== page.version) { s.keys = buildKeys(); s.version = page.version }
+    if (s.version !== page.version) { s.keys = buildKeys(); s.docks = buildDocks(); s.version = page.version }
     s.clock += dt
-    const y = (page.y = scrollY), portrait = isPortrait(), half = (VIEW_H / 2) * (size.w / size.h), perPx = VIEW_H / page.vh
+    const real = scrollY, dock = s.docks.find((d) => real >= d.from && real < d.to), moved = dock !== s.dock
+    if (moved) { s.dock = dock; host.style.position = dock ? 'absolute' : ''; host.style.top = dock ? `${dock.at}px` : '' }
+    const y = (page.y = dock ? dock.at : real), portrait = isPortrait(), half = (VIEW_H / 2) * (size.w / size.h), perPx = VIEW_H / page.vh
     const { a, b, t, raw: rawT, i } = sample(s.keys, y), lead = rawT > 0.5 || (b.pose === 'fly' && rawT > 0.25) ? b : a
     const dive = pinned('dive'), work = pinned('work')
 
     // --- where the duck is -------------------------------------------------
     rig.scale = mix(a.s, b.s, t)
-    let px = mix(a.x, b.x, t) * half, py = mix(a.y, b.y, t), yaw = mix(a.yaw, b.yaw, t), pose = lead.pose, ground = mix(a.ground, b.ground, t)
+    let px = mix(a.x, b.x, t) * half, py = mix(a.y, b.y, t), yaw = mix(a.yaw, b.yaw, t), pose = dock?.late && real > (dock.from + dock.to) / 2 ? dock.late : lead.pose, ground = mix(a.ground, b.ground, t)
     const facing = yaw // the head looks from here, so it turns with the body when a trick spins it
     const travel = Math.sin(rawT * Math.PI) * (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > 0.3 && !b.linear ? 1 : 0)
     if (a.ground && b.ground && travel && !b.linear) { py += travel * 0.55; if (rawT > 0.2 && rawT < 0.8) pose = 'soar'; ground *= 1 - travel * 0.5 }
@@ -164,7 +166,7 @@ export async function start(host: HTMLElement) {
     s.roll = spins * Math.PI * 2 * (lead.pose === 'fly' ? 1 : 0)
     rig.hips.rotation.y = s.roll + (flying ? Math.sin(s.clock * 1.3) * 0.12 : 0)
 
-    if (s.seg !== i && (s.keys[i].cut || b.cut)) cape.reset()
+    if ((s.seg !== i && (s.keys[i].cut || b.cut)) || (moved && Math.hypot(px - rig.root.position.x, py - rig.root.position.y) > 1)) cape.reset()
     s.seg = i
     rig.root.position.set(px, py, 0); rig.root.rotation.y = yaw
     rig.pose = pose
@@ -223,11 +225,11 @@ export async function start(host: HTMLElement) {
       if (built && !blocks.fits(half * 0.97)) makeBlocks()
       blocks.group.visible = near && blocks.ready; blocks.group.position.y = FLOOR + off
       if (near && blocks.ready) {
-        if (!blocks.started && off > -VIEW_H * 0.45) blocks.started = true
+        if (!blocks.started && (real - (sk.top + sk.h - page.vh)) * perPx > -VIEW_H * 0.45) blocks.started = true
         let hand = null
         if (fr.active) { tmp.p2.set(fr.x, -fr.y); tmp.ray.setFromCamera(tmp.p2, cam); if (tmp.ray.ray.intersectPlane(tmp.plane, tmp.v)) hand = { x: tmp.v.x, y: tmp.v.y - FLOOR - off } }
         blocks.update(dt, { x: px, y: py - FLOOR - off, s: rig.scale }, hand)
-      } else if (blocks.started && Math.abs(off) > VIEW_H * 2.5) blocks.restart()
+      } else if (!lite && blocks.started && Math.abs(off) > VIEW_H * 2.5) blocks.restart() // on a phone the pile stays as it fell
     }
     const piled = !!blocks?.started
     floor.position.y = Math.abs(off) < VIEW_H && piled ? FLOOR + off : ground > 0.3 && !a.linear ? Math.min(py, mix(a.y, b.y, t)) : mix(a.y, b.y, t)
@@ -239,7 +241,9 @@ export async function start(host: HTMLElement) {
 
     // nothing of the set on screen: leave the canvas empty and let the phone rest
     const seen = (py < VIEW_H / 2 + 0.6 && py + 3.2 * rig.scale > -VIEW_H / 2) || !!blocks?.group.visible || props.some(({ g }) => g.visible)
-    if (seen || s.drawn) renderer.render(scene, cam)
+    // the pile lies still and the canvas scrolls with the page: every other frame is plenty, and leaves the phone free to scroll
+    const calm = dock && near && blocks?.resting && !s.trick && ++s.calm % 2
+    if ((seen || s.drawn) && !calm) renderer.render(scene, cam)
     s.drawn = seen
   }
 
