@@ -1,7 +1,8 @@
 import {
-  Bone, BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh, MeshPhysicalMaterial,
+  Bone, BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh,
   Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3,
 } from 'three'
+import { surface } from './material'
 import { POSES, type Arm, type Pose, type PoseName } from './poses'
 
 const HIPS = 0.62, CHEST = 0.76, NECK = 1.44
@@ -10,14 +11,14 @@ const UPPER = 0.37, FORE = 0.34, PALM = 0.15, KNUCKLE = 0.12
 const TILT_AT = 1.1
 
 export const MATERIALS = {
-  yellow: new MeshPhysicalMaterial({ color: '#ffc800', roughness: 0.6, specularIntensity: 0.45 }),
-  orange: new MeshPhysicalMaterial({ color: '#ff6a00', roughness: 0.45, specularIntensity: 0.6, clearcoat: 0.18, clearcoatRoughness: 0.4 }),
-  glass: new MeshPhysicalMaterial({ color: '#07080c', roughness: 0.07, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 }),
-  teal: new MeshPhysicalMaterial({ color: '#0b98a3', roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.3 }),
-  tealdark: new MeshPhysicalMaterial({ color: '#067480', roughness: 0.6 }),
-  black: new MeshPhysicalMaterial({ color: '#17181d', roughness: 0.42, clearcoat: 0.3 }),
-  gold: new MeshPhysicalMaterial({ color: '#ffb000', roughness: 0.25, metalness: 0.55 }),
-  red: new MeshPhysicalMaterial({ color: '#cf1328', roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
+  yellow: surface({ color: '#ffc800', roughness: 0.6, specularIntensity: 0.45 }),
+  orange: surface({ color: '#ff6a00', roughness: 0.45, specularIntensity: 0.6, clearcoat: 0.18, clearcoatRoughness: 0.4 }),
+  glass: surface({ color: '#07080c', roughness: 0.07, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 }),
+  teal: surface({ color: '#0b98a3', roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.3 }),
+  tealdark: surface({ color: '#067480', roughness: 0.6 }),
+  black: surface({ color: '#17181d', roughness: 0.42, clearcoat: 0.3 }),
+  gold: surface({ color: '#ffb000', roughness: 0.25, metalness: 0.55 }),
+  red: surface({ color: '#cf1328', roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
 }
 const LOOK: Record<string, keyof typeof MATERIALS> = {
   Head: 'yellow', Brows: 'orange', Glasses: 'glass', BillTop: 'orange', BillLow: 'orange', Torso: 'teal', Shorts: 'tealdark',

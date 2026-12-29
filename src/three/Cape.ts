@@ -1,6 +1,8 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Mesh, Matrix4, MeshPhysicalMaterial, Object3D, Quaternion, SRGBColorSpace, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Mesh, Matrix4, Object3D, Quaternion, SRGBColorSpace, Vector3 } from 'three'
+import { lite } from '../lib/device'
+import { surface } from './material'
 
-const W = 15, H = 17, LEN = 1.12, CHEST_UP = 0.14, NONE = new Quaternion()
+const W = lite ? 11 : 15, H = lite ? 12 : 17, LEN = 1.12, CHEST_UP = 0.14, NONE = new Quaternion()
 /** A real cloth: verlet points in world space, pinned to the collar, pushed out of the body and the floor, and never allowed round to the chest. */
 export class Cape {
   mesh: Mesh
@@ -49,7 +51,7 @@ export class Cape {
     const c = document.createElement('canvas'); c.width = 256; c.height = 256
     const x = c.getContext('2d')!; x.fillStyle = '#ffb703'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#c40f24'; x.fillRect(8, 0, 240, 247)
     const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.flipY = false; map.anisotropy = 4
-    this.mesh = new Mesh(this.geo, new MeshPhysicalMaterial({ map, side: DoubleSide, roughness: 0.62, sheen: 0.35, sheenRoughness: 0.5 }))
+    this.mesh = new Mesh(this.geo, surface({ map, side: DoubleSide, roughness: 0.62, sheen: 0.35, sheenRoughness: 0.5 }))
     this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false
   }
   private rest: Vector3[]

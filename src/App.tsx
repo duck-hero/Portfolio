@@ -1,17 +1,23 @@
 import Lenis from 'lenis'
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { about, jobs, person, posts, projects, skills } from './content'
+import { lite } from './lib/device'
 import { measure, page, pinned, reduced, SECTIONS } from './lib/page'
 
-const Stage = lazy(() => import('./three/Stage'))
 const NAV = [['About', 'about'], ['Work', 'work'], ['Skills', 'skills'], ['Writing', 'writing'], ['Contact', 'contact']] as const
 
-/** No WebGL, no problem: the page is complete without the duck. */
-class Guard extends Component<{ children: ReactNode }, { bad: boolean }> {
-  state = { bad: false }
-  static getDerivedStateFromError() { return { bad: true } }
-  componentDidCatch() { document.documentElement.classList.add('duck-ready', 'duck-landed', 'no-duck') }
-  render() { return this.state.bad ? null : this.props.children }
+/** The 3D part arrives on its own, after the page can already be read. No WebGL or data saving on: the page is complete without it. */
+function Stage() {
+  const host = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let stop: (() => void) | undefined, gone = false
+    const saving = lite && (navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+    const painted = new Promise((r) => requestAnimationFrame(() => setTimeout(r))) // words first, then the heavy part
+    const go = saving ? Promise.reject() : painted.then(() => import('./three/stage')).then((m) => { if (!gone) return m.start(host.current!) })
+    go.then((end) => { if (gone) end?.(); else stop = end }).catch(() => document.documentElement.classList.add('duck-ready', 'duck-landed', 'no-duck'))
+    return () => { gone = true; stop?.() }
+  }, [])
+  return <div className="stage" aria-hidden="true" ref={host} />
 }
 
 const Ext = ({ href, className, children }: { href: string; className?: string; children: ReactNode }) => (
@@ -31,12 +37,14 @@ function usePage() {
       const n = Math.min(projects.length - 1, Math.floor(pinned('work') * projects.length)); if (n !== idx) { idx = n; setCurrent(n) }
     }
     const re = () => { measure(); onScroll() }
-    re(); addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', re)
+    // a phone also reports a resize whenever its address bar slides away; only a new width changes the layout
+    const resized = () => { if (!lite || document.documentElement.clientWidth !== page.vw) re() }
+    re(); addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', resized)
     const ro = new ResizeObserver(re); ro.observe(document.getElementById('page')!); document.fonts.ready.then(re)
     // reveal text as it enters
     const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target) } }), { rootMargin: '0px 0px -12% 0px' })
     document.querySelectorAll('.rise').forEach((el) => io.observe(el))
-    return () => { lenis?.destroy(); removeEventListener('scroll', onScroll); removeEventListener('resize', re); ro.disconnect(); io.disconnect() }
+    return () => { lenis?.destroy(); removeEventListener('scroll', onScroll); removeEventListener('resize', resized); ro.disconnect(); io.disconnect() }
   }, [])
   return current
 }
@@ -69,19 +77,18 @@ function Work({ current }: { current: number }) {
 
 export default function App() {
   const current = usePage()
-  const [show, setShow] = useState(false)
-  useEffect(() => { setShow(true) }, [])
   return (
     <>
       <header className="nav">
         <a href="#hero" className="me">{person.fullName}</a>
         <nav aria-label="Sections">{NAV.map(([t, id]) => <a key={id} href={`#${id}`}>{t}</a>)}</nav>
       </header>
-      {show && <Guard><Suspense fallback={null}><Stage /></Suspense></Guard>}
+      <Stage />
       <div className="cover" aria-hidden="true" />
       <main id="page">
         <section id="hero" className="hero">
           <div className="bg" />
+          <div className="poster" aria-hidden="true" />
           <h1 aria-label={person.fullName}><span>{person.first}</span><span>{person.last}</span></h1>
           <div className="foot">
             <div><p className="role">{person.role}</p><p className="intro">{person.intro}</p></div>

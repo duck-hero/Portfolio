@@ -1,18 +1,20 @@
 import {
-  BoxGeometry, CanvasTexture, CapsuleGeometry, ExtrudeGeometry, Group, HalfFloatType, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Object3D, PlaneGeometry, Shape, SRGBColorSpace, TextureLoader, WebGLRenderTarget,
+  BoxGeometry, CanvasTexture, CapsuleGeometry, ExtrudeGeometry, Group, HalfFloatType, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, ShaderMaterial, Shape, SRGBColorSpace, TextureLoader, WebGLRenderTarget,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { lite } from '../lib/device'
+import { surface } from './material'
 
 /** One prop per project, in the same order as `projects` in content.ts. */
 export type Prop = Group & { userData: { yaw: number; wobble: number; small?: number; lift?: number; tick?: (t: number, dt: number) => void } }
 
-const mat = (color: string, o: object = {}) => new MeshPhysicalMaterial({ color, roughness: 0.5, ...o })
+const mat = (color: string, o: object = {}) => surface({ color, roughness: 0.5, ...o })
 const add = (g: Object3D, geo: ConstructorParameters<typeof Mesh>[0], m: Mesh['material'], x = 0, y = 0, z = 0) => {
   const o = new Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o
 }
 const BIG = '"Phudu Variable", sans-serif', SMALL = '"Be Vietnam Pro", sans-serif'
 const paint = (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void) => {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!, t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!, t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = lite ? 2 : 8
   const go = () => { x.save(); x.clearRect(0, 0, w, h); draw(x); x.restore(); t.needsUpdate = true }
   go(); Promise.all([document.fonts.load(`800 40px ${BIG}`), document.fonts.load(`600 30px ${SMALL}`)]).then(go) // again once the fonts are in
   return t
@@ -26,10 +28,12 @@ function heart(s: number) {
 
 /** ReelPik: a phone playing a shoppable reel. What it plays is the duck, live, from a second camera. */
 export function reel() {
-  const g = new Group() as Prop, live = new WebGLRenderTarget(360, 720, { type: HalfFloatType, samples: 4 })
+  const g = new Group() as Prop, live = lite ? new WebGLRenderTarget(180, 360, { colorSpace: SRGBColorSpace }) : new WebGLRenderTarget(360, 720, { type: HalfFloatType, samples: 4 })
+  // On phones the reel is filmed with the very shaders the page already uses, which saves compiling a second set.
+  if (lite) (live as { isXRRenderTarget?: boolean }).isXRRenderTarget = true
   add(g, new RoundedBoxGeometry(1.02, 1.98, 0.13, 6, 0.06), mat('#14161d', { roughness: 0.25, clearcoat: 1 }))
   add(g, new RoundedBoxGeometry(0.03, 0.26, 0.06, 3, 0.012), mat('#ffb703', { roughness: 0.3, clearcoat: 0.6 }), 0.515, 0.34, 0)
-  add(g, new PlaneGeometry(0.92, 1.84), new MeshBasicMaterial({ map: live.texture, toneMapped: false }), 0, 0, 0.068).castShadow = false
+  add(g, new PlaneGeometry(0.92, 1.84), lite ? new ShaderMaterial({ uniforms: { map: { value: live.texture } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb, 1.0); }' }) : new MeshBasicMaterial({ map: live.texture, toneMapped: false }), 0, 0, 0.068).castShadow = false
   const ui = paint(460, 920, (x) => {
     round(x, 'rgba(255,255,255,.45)', 28, 26, 404, 8, 4); round(x, '#fff', 28, 26, 250, 8, 4)
     round(x, '#fffaf0', 24, 742, 412, 150, 30); round(x, '#ffc21a', 40, 758, 118, 118, 20)

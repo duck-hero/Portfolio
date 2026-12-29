@@ -1,5 +1,5 @@
-/* Phudu draws these signs hairline-thin, so borrow heavy ones */
-@font-face { font-family: 'Heavy Signs'; src: url('../node_modules/@fontsource/be-vietnam-pro/files/be-vietnam-pro-latin-800-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+23, U+25, U+2B, U+2D }
+/* Phudu draws these signs hairline-thin, so borrow heavy ones: # % + - from Be Vietnam Pro 800 */
+@font-face { font-family: 'Heavy Signs'; src: url('./fonts/heavy-signs.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+23, U+25, U+2B, U+2D }
 /* The palette is the duck's outfit: head, suit, cape, bill, sunglasses. */
 :root {
   --yolk: #ffc21a; --suit: #056e78; --cape: #c8102e; --bill: #ff7a1a; --paper: #fff0d2; --lens: #0a0b0f;
@@ -51,6 +51,16 @@ section { position: relative; color: var(--fg); --fg: var(--ink) }
 @keyframes thud { 0% { transform: none } 14% { transform: translateY(5%) rotate(-3.5deg) } 38% { transform: translateY(-3%) rotate(1.4deg) } 65% { transform: translateY(1%) rotate(-.5deg) } }
 @keyframes thud-r { 0% { transform: none } 14% { transform: translateY(5%) rotate(3.5deg) } 38% { transform: translateY(-3%) rotate(-1.4deg) } 65% { transform: translateY(1%) rotate(.5deg) } }
 
+/* Phones: a picture of the duck stands in until the real one has loaded. Its box runs from the name down to the buttons, with the address bar showing;
+   the real duck reads its size and place from here (page.spot), so both line up. */
+.poster { display: none }
+@media (hover: none) and (pointer: coarse) and (max-aspect-ratio: 85/100) {
+  .poster { --end: calc(100svh - clamp(22px, 4.5vh, 48px) - 103px); --tall: min(50.987lvh, var(--end) - 68px - 1.55 * var(--name)); display: block; position: absolute; z-index: 1; top: calc(var(--end) - var(--tall)); left: calc(50% - .27034 * var(--tall)); right: 0; height: var(--tall); background: url('/img/duck.webp') 0 0 / calc(.80016 * var(--tall)) 100% no-repeat; pointer-events: none }
+  .duck-ready:not(.no-duck) .poster { opacity: 0; transition: opacity .3s .1s }
+  .stage canvas { animation: arrive .3s backwards }
+  @keyframes arrive { from { opacity: 0 } }
+}
+
 /* About */
 .about { --set: var(--suit); --fg: var(--cream) }
 .about .col { width: min(56%, 780px); padding: 20vh 0 22vh var(--pad); display: grid; gap: 22vh }
@@ -97,12 +107,15 @@ section { position: relative; color: var(--fg); --fg: var(--ink) }
 .rise { opacity: 0; transform: translateY(34px); transition: opacity .6s, transform .9s cubic-bezier(.2, .8, .2, 1) } .rise.seen { opacity: 1; transform: none }
 
 @media (max-aspect-ratio: 85/100) {
-  .hero h1 { flex-direction: column; justify-content: start; align-items: center; gap: .06em; inset: 68px 0 auto; padding: 0; font-size: min(34vw, 20vh); line-height: .93 }
+  .hero { --name: min(34vw, 17svh) }
+  .hero h1 { flex-direction: column; justify-content: start; align-items: center; gap: .06em; inset: 68px 0 auto; padding: 0; font-size: var(--name); line-height: .93 }
   .hero .foot { flex-direction: column; align-items: stretch; gap: 14px } .hero .intro { display: none } .hero .foot .row { flex-wrap: nowrap } .hero .foot .btn { flex: 1; justify-content: center; padding: 0 12px }
   .nav { padding-block: 10px; font-size: 15px } .nav nav :is([href='#about'], [href='#skills'], [href='#writing']) { display: none }
   .about .col, .skills .col, .writing .col, .contact .col { width: auto; padding-right: var(--pad) }
   .about .col { padding-top: 62vh; gap: 12vh; padding-bottom: 24vh } .about .lead p { font-size: 17px }
   .work { height: 420vh } .work .label { top: 72px } .projects { align-items: end; padding-bottom: 92px } .projects article { width: 100% } .projects h3 { font-size: clamp(40px, 12.5vw, 72px); margin: 2px 0 10px } .projects .body { font-size: 16px; line-height: 1.5 } .projects .stack { margin: 8px 0 16px }
+  .projects .row { gap: 10px } .projects .btn { padding: 0 18px }
+  .short .work .label { clip-path: inset(50%) } .short .projects { padding-bottom: 74px } .short .projects .body { font-size: 15px } .short .projects .stack { margin: 6px 0 12px; font-size: 15px } .short .projects h3 { font-size: clamp(34px, 10.5vw, 60px); margin-bottom: 6px } .short .projects .btn { min-height: 46px } .short .picker { bottom: 10px }
   .picker { bottom: 18px; right: var(--pad); justify-content: space-between; gap: 10px; font-size: 14px }
   .skills .col { padding-top: 14vh; padding-bottom: 88vh } .skills dl div { grid-template-columns: 1fr; gap: 0; font-size: 17px }
   .writing .col { padding-top: 14vh; padding-bottom: 52vh }

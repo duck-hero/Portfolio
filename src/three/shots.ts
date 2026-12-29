@@ -42,7 +42,9 @@ export function buildKeys(): Key[] {
     add(b.contact.top - V * 0.02, { x: 0.52, yaw: -0.42, pose: 'wave', tint: K }); add(end('contact'), { x: 0.52, yaw: -0.42, pose: 'wave', tint: K })
   } else {
     // On phones the duck gets its own stretch of each section and scrolls away with it, so text stays clear.
-    const top = 0.02, hero: Partial<Key> = { s: 0.76, y: -1.42 }
+    // On the first screen it fills the box that .poster leaves between the name and the buttons.
+    const top = 0.02, hero: Partial<Key> = { s: 0.76, y: -1.42 }, k = page.spot.h / (V * 0.50987)
+    if (k > 0) { hero.s = 0.76 * k; hero.y = VIEW_H / 2 - up(page.spot.bottom - V * 0.0096 * k) }
     add(0, hero); add(V * 0.1, hero)
     const a: Partial<Key> = { s: 0.78, y: top, tint: T, pose: 'present', x: 0.1 }
     add(b.about.top - V * 0.05, a); add(b.about.top + V * 0.72, { ...a, pose: 'flex', y: top + up(V * 0.77), linear: true })

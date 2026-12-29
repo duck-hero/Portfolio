@@ -1,6 +1,8 @@
 import { Body, Box, Material, Plane, Sphere, Vec3, World } from 'cannon-es'
-import { CanvasTexture, Group, Mesh, MeshPhysicalMaterial, SRGBColorSpace } from 'three'
+import { CanvasTexture, Group, Mesh, SRGBColorSpace } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { lite } from '../lib/device'
+import { surface } from './material'
 
 const SET: [string, string][] = [['#fff3dc', '#c8102e'], ['#c8102e', '#fff3dc'], ['#07808a', '#fff3dc'], ['#ffc21a', '#1b1206'], ['#1b1206', '#ffc21a']]
 
@@ -8,8 +10,9 @@ const SET: [string, string][] = [['#fff3dc', '#c8102e'], ['#c8102e', '#fff3dc'],
 export class Blocks {
   group = new Group()
   started = false
+  ready = false
   private world = new World({ gravity: new Vec3(0, -15, 0), allowSleep: true })
-  private items: { mesh: Mesh; body: Body }[] = []
+  private items: { mesh: Mesh<RoundedBoxGeometry, ReturnType<typeof surface>>; body: Body }[] = []
   private duck = new Body({ mass: 0, type: Body.KINEMATIC })
   private hand = new Body({ mass: 0, type: Body.KINEMATIC, shape: new Sphere(0.34) })
   private walls: Body[] = []
@@ -22,20 +25,25 @@ export class Blocks {
     this.duck.addShape(new Box(new Vec3(0.44, 0.72, 0.36)), new Vec3(0, 0.72, 0)); this.duck.addShape(new Sphere(0.58), new Vec3(0, 1.86, 0))
     this.hand.position.set(0, -20, 0); this.world.addBody(this.duck); this.world.addBody(this.hand)
   }
-  layout(half: number, scale: number) {
-    if (Math.abs(half - this.half) < 0.02) return
-    this.half = half; this.walls[0].position.x = -half; this.walls[1].position.x = half
-    this.items.forEach(({ mesh, body }) => { this.group.remove(mesh); mesh.geometry.dispose(); this.world.removeBody(body) }); this.items = []
-    this.names.forEach((name, i) => {
+  /** False while the blocks still have to be made for this screen width. */
+  fits(half: number) { return Math.abs(half - this.half) < 0.02 }
+  /** Makes the blocks one per step, so the page never has to wait for all of them. */
+  *build(half: number, scale: number) {
+    this.ready = false; this.half = half; this.walls[0].position.x = -half; this.walls[1].position.x = half
+    this.items.forEach(({ mesh, body }) => { this.group.remove(mesh); mesh.geometry.dispose(); mesh.material.map!.dispose(); mesh.material.dispose(); this.world.removeBody(body) }); this.items = []
+    const px = lite ? 0.5 : 1
+    for (const [i, name] of this.names.entries()) {
       const [bg, fg] = SET[i % SET.length], c = document.createElement('canvas'), x = c.getContext('2d')!, font = '800 104px "Heavy Signs", "Phudu Variable", sans-serif'
       x.font = font; const tw = x.measureText(name).width, h = 0.46 * scale, w = ((tw + 84) / 160) * h, d = 0.44 * scale
-      c.width = tw + 84; c.height = 160; x.fillStyle = bg; x.fillRect(0, 0, c.width, 160); x.font = font; x.fillStyle = fg; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(name, c.width / 2, 86)
-      const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8
-      const plain = new MeshPhysicalMaterial({ color: bg, roughness: 0.38, clearcoat: 0.4, clearcoatRoughness: 0.35 }), face = new MeshPhysicalMaterial({ map, roughness: 0.38, clearcoat: 0.4, clearcoatRoughness: 0.35 })
-      const mesh = new Mesh(new RoundedBoxGeometry(w, h, d, 4, 0.075 * scale), [plain, plain, face, face, face, face]); mesh.castShadow = mesh.receiveShadow = true
+      c.width = (tw + 84) * px; c.height = 160 * px; x.scale(px, px); x.fillStyle = bg; x.fillRect(0, 0, tw + 84, 160); x.font = font; x.fillStyle = fg; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(name, (tw + 84) / 2, 86)
+      const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = lite ? 2 : 8
+      // the two ends have no lettering: point them at a plain corner of the same picture, and the block is a single draw
+      const geo = new RoundedBoxGeometry(w, h, d, lite ? 2 : 4, 0.075 * scale), uv = geo.getAttribute('uv'), ends = uv.count / 3
+      for (let k = 0; k < ends; k++) uv.setXY(k, 0.02, 0.05); geo.clearGroups()
+      const mesh = new Mesh(geo, surface({ map, roughness: 0.38, clearcoat: 0.4, clearcoatRoughness: 0.35 })); mesh.castShadow = mesh.receiveShadow = true
       const body = new Body({ mass: w * 2, shape: new Box(new Vec3(w / 2, h / 2, d / 2)), angularDamping: 0.25, linearDamping: 0.02, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6 })
-      this.items.push({ mesh, body }); this.group.add(mesh); this.world.addBody(body)
-    })
+      this.items.push({ mesh, body }); this.group.add(mesh); this.world.addBody(body); yield map
+    }
     this.park()
   }
   private park() {
